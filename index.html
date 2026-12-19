@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Merge PDF files privately in your browser. No uploads, no account, no server.">
+  <title>Merge PDF — Private, Simple, Free</title>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20243a;
+      --muted: #697087;
+      --line: #e5e7f0;
+      --brand: #5b4bdb;
+      --brand-dark: #4738c5;
+      --surface: #ffffff;
+      --bg: #f5f6fc;
+      --success: #16794b;
+      --danger: #b42318;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: radial-gradient(ellipse at top, #eeedff 0, var(--bg) 430px);
+    }
+    header {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 max(24px, calc((100% - 1060px) / 2));
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 19px; }
+    .logo-mark {
+      width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+      color: white; background: var(--brand); font-weight: 800;
+    }
+    .header-details { display: flex; align-items: center; gap: 20px; }
+    .owner { color: var(--muted); font-size: 13px; font-weight: 600; }
+    .privacy { color: var(--success); font-size: 13px; font-weight: 650; }
+    main { width: min(760px, calc(100% - 32px)); margin: 52px auto 54px; }
+    .intro { text-align: center; margin-bottom: 28px; }
+    .eyebrow {
+      display: inline-block; margin-bottom: 12px; padding: 6px 11px; border-radius: 999px;
+      color: var(--brand-dark); background: #e9e7ff; font-size: 12px; font-weight: 700;
+    }
+    h1 { margin: 0 0 12px; font-size: clamp(30px, 5vw, 42px); letter-spacing: -1.5px; line-height: 1.12; }
+    .intro p { max-width: 520px; margin: 0 auto; color: var(--muted); line-height: 1.65; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+      padding: 26px; box-shadow: 0 14px 40px rgba(39, 43, 82, .08);
+    }
+    .dropzone {
+      border: 2px dashed #c9c5f4; border-radius: 16px; padding: 38px 18px;
+      text-align: center; background: #fbfaff; transition: border-color .18s ease, background .18s ease, transform .18s ease;
+    }
+    .dropzone.dragover { border-color: var(--brand); background: #f0efff; transform: scale(1.01); }
+    .upload-icon {
+      width: 52px; height: 52px; border-radius: 15px; background: #eeecff; color: var(--brand);
+      display: grid; place-items: center; margin: 0 auto 14px; font-size: 25px;
+    }
+    .dropzone h2 { font-size: 18px; margin: 0 0 7px; }
+    .dropzone p { color: var(--muted); font-size: 14px; margin: 0 0 17px; }
+    button, .file-label {
+      border: 0; border-radius: 9px; cursor: pointer; font: inherit; font-weight: 650;
+      transition: background .15s, transform .15s;
+    }
+    button:focus-visible, .file-label:focus-within { outline: 3px solid #c7c2ff; outline-offset: 3px; }
+    .primary, .file-label {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 11px 17px; background: var(--brand); color: white;
+    }
+    .primary:hover, .file-label:hover { background: var(--brand-dark); }
+    .primary:disabled { opacity: .55; cursor: not-allowed; }
+    input[type=file] { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .file-list { margin-top: 24px; }
+    .list-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .list-heading h2 { margin: 0; font-size: 15px; }
+    .subtle { color: var(--muted); font-size: 12px; }
+    .file-row {
+      display: flex; align-items: center; gap: 12px; padding: 12px;
+      border: 1px solid var(--line); border-radius: 12px; margin-top: 9px; background: white;
+      transition: border-color .15s ease, background .15s ease, opacity .15s ease;
+    }
+    .file-row[draggable="true"] { cursor: grab; }
+    .file-row:active { cursor: grabbing; }
+    .file-row.dragging { opacity: .45; }
+    .file-row.drag-target { border-color: var(--brand); background: #f8f7ff; }
+    .drag-handle { color: #9298aa; font-size: 19px; line-height: 1; user-select: none; }
+    .pdf-icon {
+      width: 39px; height: 43px; flex: 0 0 auto; border-radius: 7px; display: grid;
+      place-items: center; color: #c0392b; background: #fff1ef; font-size: 11px; font-weight: 800;
+    }
+    .file-info { min-width: 0; flex: 1; }
+    .file-name { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+    .file-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .file-actions { display: flex; gap: 5px; }
+    .icon-btn {
+      width: 38px; height: 38px; display: grid; place-items: center; background: #f2f4f7;
+      color: #475467; border-radius: 7px; font-size: 15px;
+    }
+    .icon-btn:hover { background: #e9eaf0; }
+    .icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .icon-btn.remove { color: var(--danger); }
+    .bottom { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 22px; }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
+    #status { min-height: 22px; margin-top: 15px; font-size: 13px; color: var(--muted); }
+    #status.error { color: var(--danger); }
+    #status.success { color: var(--success); }
+    .footnote { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.7; margin: 20px 10px 0; }
+    .footer-name { display: block; margin-top: 12px; color: var(--ink); font-size: 13px; font-weight: 700; }
+    @media (max-width: 560px) {
+      header { min-height: 66px; padding: 0 17px; }
+      .header-details { align-items: flex-end; flex-direction: column; gap: 4px; }
+      .owner { font-size: 11px; }
+      .privacy { font-size: 10px; }
+      main { margin-top: 35px; }
+      .panel { padding: 16px; border-radius: 16px; }
+      .dropzone { padding: 30px 14px; }
+      .bottom { align-items: stretch; flex-direction: column; }
+      .bottom .primary { width: 100%; }
+      .file-actions { gap: 3px; }
+      .file-row { gap: 8px; padding: 10px 8px; }
+      .icon-btn { width: 35px; height: 35px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo"><span class="logo-mark">P</span> Merge PDF</div>
+    <div class="header-details">
+      <span class="owner">Manikessh Kumar</span>
+      <div class="privacy">● Files stay on your device</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <span class="eyebrow">Free · Private · Easy to use</span>
+      <h1>Merge PDF files</h1>
+      <p>Combine PDFs into one document. Arrange the order, then download your merged file.</p>
+    </section>
+
+    <section class="panel">
+      <div class="dropzone" id="dropzone">
+        <div class="upload-icon">↑</div>
+        <h2>Drop your PDF files here</h2>
+        <p>Drag files here or choose them from your device</p>
+        <label class="file-label" for="pdfInput">＋ Select PDF files</label>
+        <input id="pdfInput" type="file" accept="application/pdf,.pdf" multiple>
+      </div>
+
+      <div class="file-list" id="fileList" hidden>
+        <div class="list-heading">
+          <h2>Selected files <span id="fileCount" class="subtle"></span></h2>
+          <label class="file-label" for="pdfInput" style="padding:8px 11px;font-size:12px">＋ Add more</label>
+        </div>
+        <p class="subtle">Drag a file to change its position, or use the arrow buttons.</p>
+        <div id="files"></div>
+      </div>
+
+      <div class="bottom">
+        <div class="hint">Arrange files in the order you want them merged.<br>At least two PDF files are required.</div>
+        <button class="primary" id="mergeBtn" disabled>Merge PDFs <span aria-hidden="true">→</span></button>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <p class="footnote">
+      Private by design: PDF processing happens in your browser. Your selected files are not sent to this website's server.
+      <span class="footer-name">Made by Manikessh Kumar</span>
+    </p>
+  </main>
+
+  <script>
+    const input = document.getElementById('pdfInput');
+    const dropzone = document.getElementById('dropzone');
+    const filesContainer = document.getElementById('files');
+    const fileList = document.getElementById('fileList');
+    const fileCount = document.getElementById('fileCount');
+    const mergeBtn = document.getElementById('mergeBtn');
+    const statusBox = document.getElementById('status');
+
+    let selectedFiles = [];
+
+    function formatSize(bytes) {
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function setStatus(message, type = '') {
+      statusBox.textContent = message;
+      statusBox.className = type;
+    }
+
+    function addFiles(fileList) {
+      const incoming = Array.from(fileList).filter(file =>
+        file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+      );
+      const rejected = fileList.length - incoming.length;
+      incoming.forEach(file => {
+        selectedFiles.push({ file, id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()) });
+      });
+      renderFiles();
+      if (rejected) setStatus(`${rejected} non-PDF file(s) were skipped.`, 'error');
+      else if (incoming.length) setStatus('');
+    }
+
+    function renderFiles() {
+      fileList.hidden = selectedFiles.length === 0;
+      fileCount.textContent = `(${selectedFiles.length})`;
+      mergeBtn.disabled = selectedFiles.length < 2;
+      filesContainer.replaceChildren();
+
+      selectedFiles.forEach((item, index) => {
+        const row = document.createElement('div');
+        row.className = 'file-row';
+        row.draggable = true;
+        row.dataset.fileId = item.id;
+        row.addEventListener('dragstart', event => {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', item.id);
+          row.classList.add('dragging');
+        });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('dragging');
+          filesContainer.querySelectorAll('.drag-target').forEach(target => target.classList.remove('drag-target'));
+        });
+        row.addEventListener('dragover', event => {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          row.classList.add('drag-target');
+        });
+        row.addEventListener('dragleave', event => {
+          if (!row.contains(event.relatedTarget)) row.classList.remove('drag-target');
+        });
+        row.addEventListener('drop', event => {
+          event.preventDefault();
+          row.classList.remove('drag-target');
+          reorderFiles(event.dataTransfer.getData('text/plain'), item.id);
+        });
+
+        const handle = document.createElement('span');
+        handle.className = 'drag-handle';
+        handle.textContent = '⠿';
+        handle.setAttribute('aria-hidden', 'true');
+
+        const icon = document.createElement('div');
+        icon.className = 'pdf-icon';
+        icon.textContent = 'PDF';
+
+        const info = document.createElement('div');
+        info.className = 'file-info';
+        const name = document.createElement('div');
+        name.className = 'file-name';
+        name.textContent = item.file.name;
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        meta.textContent = formatSize(item.file.size);
+        info.append(name, meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'file-actions';
+
+        const up = makeActionButton('↑', 'Move up', () => moveFile(index, -1));
+        const down = makeActionButton('↓', 'Move down', () => moveFile(index, 1));
+        const remove = makeActionButton('×', 'Remove file', () => {
+          selectedFiles.splice(index, 1);
+          renderFiles();
+          setStatus('');
+        });
+        remove.classList.add('remove');
+        up.disabled = index === 0;
+        down.disabled = index === selectedFiles.length - 1;
+        actions.append(up, down, remove);
+        row.append(handle, icon, info, actions);
+        filesContainer.append(row);
+      });
+    }
+
+    function makeActionButton(symbol, label, action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'icon-btn';
+      button.textContent = symbol;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.addEventListener('click', action);
+      return button;
+    }
+
+    function moveFile(index, direction) {
+      const target = index + direction;
+      if (target < 0 || target >= selectedFiles.length) return;
+      [selectedFiles[index], selectedFiles[target]] = [selectedFiles[target], selectedFiles[index]];
+      renderFiles();
+    }
+
+    function reorderFiles(sourceId, targetId) {
+      const sourceIndex = selectedFiles.findIndex(item => item.id === sourceId);
+      const targetIndex = selectedFiles.findIndex(item => item.id === targetId);
+      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
+      [selectedFiles[sourceIndex], selectedFiles[targetIndex]] = [selectedFiles[targetIndex], selectedFiles[sourceIndex]];
+      renderFiles();
+    }
+
+    input.addEventListener('change', event => {
+      addFiles(event.target.files);
+      input.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropzone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropzone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropzone.classList.remove('dragover');
+      });
+    });
+    dropzone.addEventListener('drop', event => addFiles(event.dataTransfer.files));
+
+    mergeBtn.addEventListener('click', async () => {
+      if (selectedFiles.length < 2) return;
+      mergeBtn.disabled = true;
+      mergeBtn.textContent = 'Merging…';
+      setStatus('Reading and combining your PDFs. Please wait…');
+
+      try {
+        const { PDFDocument } = PDFLib;
+        const mergedPdf = await PDFDocument.create();
+
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const item = selectedFiles[i];
+          setStatus(`Processing ${i + 1} of ${selectedFiles.length}: ${item.file.name}`);
+          const bytes = await item.file.arrayBuffer();
+          const sourcePdf = await PDFDocument.load(bytes);
+          const copiedPages = await mergedPdf.copyPages(sourcePdf, sourcePdf.getPageIndices());
+          copiedPages.forEach(page => mergedPdf.addPage(page));
+        }
+
+        const mergedBytes = await mergedPdf.save();
+        const blob = new Blob([mergedBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'merged.pdf';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus('Done! Your merged PDF has been downloaded.', 'success');
+      } catch (error) {
+        console.error(error);
+        setStatus('Could not merge these PDFs. One may be password-protected, damaged, or use unsupported features. ' + (error.message || ''), 'error');
+      } finally {
+        mergeBtn.disabled = selectedFiles.length < 2;
+        mergeBtn.innerHTML = 'Merge PDFs <span aria-hidden="true">→</span>';
+      }
+    });
+  </script>
+</body>
+</html>
